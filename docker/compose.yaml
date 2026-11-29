@@ -1,0 +1,192 @@
+# Equivalent of calculus modules: arr + qbittorrent + tdarr + jellyfin + plex.
+# Arr/apps bind 127.0.0.1 like Nix (Caddy reverse-proxies). qBittorrent sits behind
+# Gluetun (Proton), matching vpnNamespaces.proton + the NAT-PMP renew loop.
+#
+#   cp .env.example .env   # edit paths + WireGuard key
+#   docker compose up -d
+#
+# Host prerequisites: MEDIA_ROOT mounted (NFS Snowy), /dev/net/tun, and for Plex/Jellyfin
+# HW encode: /dev/dri present.
+
+name: arr
+
+x-lsio: &lsio
+  environment: &lsio-env
+    PUID: ${PUID:-1000}
+    PGID: ${PGID:-1000}
+    TZ: ${TZ:-America/New_York}
+    UMASK: ${UMASK:-002}
+  restart: unless-stopped
+
+services:
+  # --- Indexers / request / CAPTCHA -----------------------------------------
+
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    environment:
+      LOG_LEVEL: info
+      TZ: ${TZ:-America/New_York}
+    ports:
+      - "127.0.0.1:8191:8191"
+    restart: unless-stopped
+
+  prowlarr:
+    <<: *lsio
+    image: lscr.io/linuxserver/prowlarr:latest
+    volumes:
+      - ${CONFIG_ROOT:-/var/lib/arr-docker}/prowlarr:/config
+    ports:
+      - "127.0.0.1:9696:9696"
+    depends_on:
+      - flaresolverr
+
+  sonarr:
+    <<: *lsio
+    image: lscr.io/linuxserver/sonarr:latest
+    volumes:
+      - ${CONFIG_ROOT:-/var/lib/arr-docker}/sonarr:/config
+      - ${MEDIA_ROOT}:/data
+    ports:
+      - "127.0.0.1:8989:8989"
+
+  radarr:
+    <<: *lsio
+    image: lscr.io/linuxserver/radarr:latest
+    volumes:
+      - ${CONFIG_ROOT:-/var/lib/arr-docker}/radarr:/config
+      - ${MEDIA_ROOT}:/data
+    ports:
+      - "127.0.0.1:7878:7878"
+
+  # Nix: services.seerr (UI still under overseerr.* in Caddy/Homepage).
+  seerr:
+    image: ghcr.io/seerr-team/seerr:latest
+    environment:
+      TZ: ${TZ:-America/New_York}
+    volumes:
+      - ${CONFIG_ROOT:-/var/lib/arr-docker}/seerr:/app/config
+    ports:
+      - "127.0.0.1:5055:5055"
+    restart: unless-stopped
+
+  # --- Download client (Proton VPN) -----------------------------------------
+  # Nix: vpnNamespaces.proton + services.qbittorrent + qbittorrent-proton-forward.
+  # Gluetun replaces the network namespace; VPN_PORT_FORWARDING_* replaces the
+  # natpmpc renew loop that POSTs listen_port to the WebUI.
+
+  gluetun:
+    image: qmcgaw/gluetun:v3
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    ports:
+      # Published on Gluetun because qbittorrent uses network_mode: service:gluetun.
+      # Nix Caddy targets 192.168.15.1:8090; here localhost:8090 is the stand-in.
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - ${CONFIG_ROOT:-/var/lib/arr-docker}/gluetun:/gluetun
+      # Optional: mount the decrypted proton-wg.conf instead of env keys:
+      # - /run/agenix/proton-wg:/gluetun/wireguard/wg0.conf:ro
+    environment:
+      TZ: ${TZ:-America/New_York}
+      VPN_SERVICE_PROVIDER: protonvpn
+      VPN_TYPE: wireguard
+      WIREGUARD_PRIVATE_KEY: ${WIREGUARD_PRIVATE_KEY:?set WIREGUARD_PRIVATE_KEY in .env}
+      # Uncomment if pinning countries; otherwise Gluetun picks a port-forward server.
+      # SERVER_COUNTRIES: ${SERVER_COUNTRIES:-}
+      PORT_FORWARD_ONLY: "on"
+      VPN_PORT_FORWARDING: "on"
+      # Mirror Nix: set qBittorrent listen_port to the NAT-PMP public port.
+      # Enable "Bypass authentication for clients on localhost" in the WebUI once.
+      VPN_PORT_FORWARDING_UP_COMMAND: >-
+        /bin/sh -c 'wget -O- -nv --retry-connrefused --post-data
+        "json={\"listen_port\":{{PORT}},\"random_port\":false,\"upnp\":false}"
+        http://127.0.0.1:8090/api/v2/app/setPreferences'
+      VPN_PORT_FORWARDING_DOWN_COMMAND: >-
+        /bin/sh -c 'wget -O- -nv --retry-connrefused --post-data
+        "json={\"listen_port\":0}"
+        http://127.0.0.1:8090/api/v2/app/setPreferences'
+      # LAN + Tailscale reachability of the WebUI (Nix accessibleFrom).
+      FIREWALL_OUTBOUND_SUBNETS: 192.168.0.0/16,100.64.0.0/10
+      FIREWALL_VPN_INPUT_PORTS: "8090"
+      UPDATER_PERIOD: 24h
+    restart: unless-stopped
+
+  qbittorrent:
+    <<: *lsio
+    image: lscr.io/linuxserver/qbittorrent:latest
+    network_mode: service:gluetun
+    depends_on:
+      gluetun:
+        condition: service_healthy
+    environment:
+      <<: *lsio-env
+      WEBUI_PORT: "8090"
+    volumes:
+      - ${CONFIG_ROOT:-/var/lib/arr-docker}/qbittorrent:/config
+      # Nix DefaultSavePath = ${snowy}/downloads
+      - ${MEDIA_ROOT}/downloads:/data/downloads
+      # Nix TempPath = /var/lib/qBittorrent/.incomplete
+      - ${QBIT_INCOMPLETE:-/var/lib/qBittorrent/.incomplete}:/data/incomplete
+
+  # --- Transcode server (worker is on haddock — see compose.tdarr-node.yaml) -
+
+  tdarr:
+    image: ghcr.io/haveagitgat/tdarr:latest
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-America/New_York}
+      UMASK: ${UMASK:-002}
+      serverIP: 0.0.0.0
+      serverPort: "8266"
+      webUIPort: "8265"
+      internalNode: "false"
+      inContainer: "true"
+    volumes:
+      - ${CONFIG_ROOT:-/var/lib/arr-docker}/tdarr/server:/app/server
+      - ${CONFIG_ROOT:-/var/lib/arr-docker}/tdarr/configs:/app/configs
+      - ${CONFIG_ROOT:-/var/lib/arr-docker}/tdarr/logs:/app/logs
+      - ${CONFIG_ROOT:-/var/lib/arr-docker}/tdarr/temp:/temp
+      - ${MEDIA_ROOT}:/data
+    ports:
+      - "127.0.0.1:8265:8265"
+      # Nix opens 8266 on Tailscale for the haddock node; publish on all ifaces
+      # or rely on Tailscale serving the host — adjust to taste.
+      - "8266:8266"
+    restart: unless-stopped
+
+  # --- Media servers --------------------------------------------------------
+
+  jellyfin:
+    <<: *lsio
+    image: lscr.io/linuxserver/jellyfin:latest
+    devices:
+      - /dev/dri:/dev/dri
+    # Host GIDs: `getent group video render`
+    group_add:
+      - ${VIDEO_GID:-44}
+      - ${RENDER_GID:-992}
+    volumes:
+      - ${CONFIG_ROOT:-/var/lib/arr-docker}/jellyfin:/config
+      - ${MEDIA_ROOT}:/data
+    ports:
+      - "127.0.0.1:8096:8096"
+
+  plex:
+    image: plexinc/pms-docker:latest
+    environment:
+      TZ: ${TZ:-America/New_York}
+      PLEX_UID: ${PUID:-1000}
+      PLEX_GID: ${PGID:-1000}
+    devices:
+      - /dev/dri:/dev/dri
+    volumes:
+      - ${CONFIG_ROOT:-/var/lib/arr-docker}/plex:/config
+      - ${CONFIG_ROOT:-/var/lib/arr-docker}/plex/transcode:/transcode
+      - ${MEDIA_ROOT}:/data
+    # Plex needs more than loopback for clients; Nix also openFirewall = true.
+    ports:
+      - "32400:32400"
+    restart: unless-stopped

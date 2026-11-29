@@ -1,0 +1,38 @@
+# Equivalent of modules/nixos/tdarr.nix → flake.modules.nixos.tdarrNode (haddock).
+# Run on the workstation that has GPU + the Snowy NFS mount at the same path.
+#
+#   cp .env.example .env   # set MEDIA_ROOT, TDARR_SERVER_IP, PUID/PGID
+#   docker compose -f compose.tdarr-node.yaml up -d
+#
+# Nix: mapped node → calculus Tailscale IP:8266, 1× GPU transcode, 1× CPU healthcheck,
+# Nice=19 / IOSchedulingClass=idle (approximated with cpu_shares below).
+
+name: tdarr-node
+
+services:
+  tdarr-node:
+    image: ghcr.io/haveagitgat/tdarr_node:latest
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-America/New_York}
+      UMASK: ${UMASK:-002}
+      nodeName: haddock
+      serverIP: ${TDARR_SERVER_IP:?set TDARR_SERVER_IP to calculus Tailscale IP}
+      serverPort: "8266"
+      inContainer: "true"
+      ffmpegPath: /usr/lib/jellyfin-ffmpeg/ffmpeg
+    volumes:
+      - ${CONFIG_ROOT:-/var/lib/arr-docker}/tdarr-node/configs:/app/configs
+      - ${CONFIG_ROOT:-/var/lib/arr-docker}/tdarr-node/logs:/app/logs
+      - ${CONFIG_ROOT:-/var/lib/arr-docker}/tdarr-node/temp:/temp
+      # Same mount path semantics as Nix: library must match the server's view.
+      - ${MEDIA_ROOT}:/data
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - ${VIDEO_GID:-44}
+      - ${RENDER_GID:-992}
+    # Approximate systemd Nice=19 / idle IO: keep this well below interactive load.
+    cpu_shares: 128
+    restart: unless-stopped
