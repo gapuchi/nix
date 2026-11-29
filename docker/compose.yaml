@@ -1,18 +1,16 @@
 # Generic *arr media stack with qBittorrent behind Proton VPN (Gluetun).
 #
-#   cp .env.example .env   # edit paths + WireGuard key
+#   cp .env.example .env   # MEDIA_ROOT + WIREGUARD_PRIVATE_KEY
 #   docker compose up -d
-#
-# Needs: MEDIA_ROOT on the host, /dev/net/tun, and optionally /dev/dri for HW encode.
 
 name: arr
 
 x-lsio: &lsio
   environment: &lsio-env
-    PUID: ${PUID:-1000}
-    PGID: ${PGID:-1000}
-    TZ: ${TZ:-America/New_York}
-    UMASK: ${UMASK:-002}
+    PUID: "1000"
+    PGID: "1000"
+    TZ: America/New_York
+    UMASK: "002"
   restart: unless-stopped
 
 services:
@@ -20,7 +18,7 @@ services:
     <<: *lsio
     image: lscr.io/linuxserver/prowlarr:latest
     volumes:
-      - ${CONFIG_ROOT:-./config}/prowlarr:/config
+      - ./config/prowlarr:/config
     ports:
       - "127.0.0.1:9696:9696"
 
@@ -28,7 +26,7 @@ services:
     <<: *lsio
     image: lscr.io/linuxserver/sonarr:latest
     volumes:
-      - ${CONFIG_ROOT:-./config}/sonarr:/config
+      - ./config/sonarr:/config
       - ${MEDIA_ROOT}:/data
     ports:
       - "127.0.0.1:8989:8989"
@@ -37,7 +35,7 @@ services:
     <<: *lsio
     image: lscr.io/linuxserver/radarr:latest
     volumes:
-      - ${CONFIG_ROOT:-./config}/radarr:/config
+      - ./config/radarr:/config
       - ${MEDIA_ROOT}:/data
     ports:
       - "127.0.0.1:7878:7878"
@@ -45,14 +43,14 @@ services:
   seerr:
     image: ghcr.io/seerr-team/seerr:latest
     environment:
-      TZ: ${TZ:-America/New_York}
+      TZ: America/New_York
     volumes:
-      - ${CONFIG_ROOT:-./config}/seerr:/app/config
+      - ./config/seerr:/app/config
     ports:
       - "127.0.0.1:5055:5055"
     restart: unless-stopped
 
-  # qBittorrent shares Gluetun's network namespace (VPN kill switch).
+  # qBittorrent shares Gluetun's network (VPN kill switch).
   # Port forwarding updates qBittorrent's listen_port via the WebUI API.
   gluetun:
     image: qmcgaw/gluetun:v3
@@ -63,13 +61,12 @@ services:
     ports:
       - "127.0.0.1:8090:8090"
     volumes:
-      - ${CONFIG_ROOT:-./config}/gluetun:/gluetun
+      - ./config/gluetun:/gluetun
     environment:
-      TZ: ${TZ:-America/New_York}
+      TZ: America/New_York
       VPN_SERVICE_PROVIDER: protonvpn
       VPN_TYPE: wireguard
       WIREGUARD_PRIVATE_KEY: ${WIREGUARD_PRIVATE_KEY:?set WIREGUARD_PRIVATE_KEY in .env}
-      # SERVER_COUNTRIES: ${SERVER_COUNTRIES:-}
       PORT_FORWARD_ONLY: "on"
       VPN_PORT_FORWARDING: "on"
       # Enable "Bypass authentication for clients on localhost" in the WebUI once.
@@ -81,7 +78,7 @@ services:
         /bin/sh -c 'wget -O- -nv --retry-connrefused --post-data
         "json={\"listen_port\":0}"
         http://127.0.0.1:8090/api/v2/app/setPreferences'
-      FIREWALL_OUTBOUND_SUBNETS: ${LAN_SUBNETS:-192.168.0.0/16,10.0.0.0/8}
+      FIREWALL_OUTBOUND_SUBNETS: 192.168.0.0/16,10.0.0.0/8
       FIREWALL_VPN_INPUT_PORTS: "8090"
       UPDATER_PERIOD: 24h
     restart: unless-stopped
@@ -97,20 +94,17 @@ services:
       <<: *lsio-env
       WEBUI_PORT: "8090"
     volumes:
-      - ${CONFIG_ROOT:-./config}/qbittorrent:/config
+      - ./config/qbittorrent:/config
       - ${MEDIA_ROOT}/downloads:/data/downloads
-      - ${QBIT_INCOMPLETE:-./incomplete}:/data/incomplete
+      - ./incomplete:/data/incomplete
 
   jellyfin:
     <<: *lsio
     image: lscr.io/linuxserver/jellyfin:latest
     devices:
       - /dev/dri:/dev/dri
-    group_add:
-      - ${VIDEO_GID:-44}
-      - ${RENDER_GID:-992}
     volumes:
-      - ${CONFIG_ROOT:-./config}/jellyfin:/config
+      - ./config/jellyfin:/config
       - ${MEDIA_ROOT}:/data
     ports:
       - "127.0.0.1:8096:8096"
@@ -118,14 +112,14 @@ services:
   plex:
     image: plexinc/pms-docker:latest
     environment:
-      TZ: ${TZ:-America/New_York}
-      PLEX_UID: ${PUID:-1000}
-      PLEX_GID: ${PGID:-1000}
+      TZ: America/New_York
+      PLEX_UID: "1000"
+      PLEX_GID: "1000"
     devices:
       - /dev/dri:/dev/dri
     volumes:
-      - ${CONFIG_ROOT:-./config}/plex:/config
-      - ${CONFIG_ROOT:-./config}/plex/transcode:/transcode
+      - ./config/plex:/config
+      - ./config/plex/transcode:/transcode
       - ${MEDIA_ROOT}:/data
     ports:
       - "32400:32400"
