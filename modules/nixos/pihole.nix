@@ -98,6 +98,9 @@ in
       services.pihole-web = {
         enable = true;
         ports = [ "127.0.0.1:8080" ];
+        # FTL 6.8+ only serves a passwordless dashboard for pi.hole, localhost,
+        # this host's name, or webserver.domain. Caddy forwards the public name.
+        hostName = site "pihole";
       };
 
       services.dnsmasq = {

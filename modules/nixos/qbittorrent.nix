@@ -21,7 +21,7 @@ in
       vpnNamespaces.${vpn} = {
         enable = true;
         wireguardConfigFile = config.age.secrets.proton-wg.path;
-        accessibleFrom = [
+        allowedIngress = [
           "192.168.0.0/16"
           "100.64.0.0/10"
         ];
