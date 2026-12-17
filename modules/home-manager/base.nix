@@ -50,6 +50,7 @@ in
           gocryptfs
           jq
           just-lsp
+          ncdu
           nixd
           nixfmt
           nixfmt-tree
