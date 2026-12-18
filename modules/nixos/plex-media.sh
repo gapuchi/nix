@@ -9,13 +9,11 @@ set -o pipefail
 
 dry_run=0
 force=0
-image_subs=auto
-qp=
 keep_langs=()
 keep_json='[]'
-dir_1080=${PLEX_MEDIA_1080P_DIR:-/mnt/snowy/media/Movies-1080p}
-movies_root=${PLEX_MEDIA_MOVIES_ROOT:-/mnt/snowy/media/Movies}
-vaapi_device=${PLEX_MEDIA_VAAPI_DEVICE:-/dev/dri/renderD128}
+dir_1080=/mnt/snowy/media/Movies-1080p
+movies_root=/mnt/snowy/media/Movies
+vaapi_device=/dev/dri/renderD128
 mode=
 positional=()
 inputs=()
@@ -49,13 +47,14 @@ usage() {
 Usage: plex-media [options] <4k|1080p|tv> <path>...
 
 Standardize Plex movies and episodes with ffmpeg. Video encodes use AMD VAAPI
-(hevc_vaapi, HEVC Main 10) on the device below.
+(hevc_vaapi, HEVC Main 10) on /dev/dri/renderD128.
 
 Modes:
   4k      Remux the original to MKV without re-encoding video. Keep the primary
           surround track, ensure English AAC stereo at 192k, and clean languages
           and subtitles. Also write a separate 1080p HEVC Main 10 copy (QP 20,
-          VAAPI scale to 1080p, English AAC stereo) under the 1080p library.
+          VAAPI scale to 1080p, English AAC stereo). Subfolders under
+          /mnt/snowy/media/Movies are preserved under --1080p-dir.
   1080p   HEVC Main 10 in MKV (QP 20) with English AAC stereo at 192k, keeping
           primary surround when the file has it. If the video is already HEVC
           and --force is not set, video is copied and only audio and subtitles
@@ -81,24 +80,14 @@ Options:
                              overwrite an existing 1080p copy or sibling MKV
       --keep-lang LANG       Extra audio language to keep (repeatable, or
                              comma-separated). en/eng and ja/jpn are accepted
-      --image-subs MODE      auto (default), keep, or drop
       --1080p-dir DIR        Where 4k mode writes 1080p copies
-                             (env PLEX_MEDIA_1080P_DIR)
-      --movies-root DIR      Library root used to preserve subfolders
-                             (env PLEX_MEDIA_MOVIES_ROOT)
-      --vaapi-device PATH    VAAPI render node (env PLEX_MEDIA_VAAPI_DEVICE)
-      --qp N                 Override the encode QP (0-51)
+                             (default /mnt/snowy/media/Movies-1080p)
   -h, --help                 Show this help
-
-Defaults:
-  VAAPI device   /dev/dri/renderD128
-  1080p library  /mnt/snowy/media/Movies-1080p
-  movies root    /mnt/snowy/media/Movies
 
 Examples:
   plex-media 4k "/mnt/snowy/media/Movies/Foo (2020)/Foo (2020) 2160p.mkv"
+  plex-media --1080p-dir /mnt/snowy/media/Movies-1080p --dry-run 4k movie.mkv
   plex-media --keep-lang jpn --dry-run 1080p episode.mkv
-  plex-media --image-subs drop tv /mnt/snowy/media/TV/Show
 EOF
 }
 
@@ -110,10 +99,6 @@ resolve_plan_jq() {
 }
 
 qp_for_mode() {
-  if [[ -n $qp ]]; then
-    printf '%s' "$qp"
-    return
-  fi
   case $1 in
     tv) printf '23' ;;
     *) printf '20' ;;
@@ -200,7 +185,6 @@ plan_streams() {
   local audio_mode=$1
   jq -c \
     --argjson keep "$keep_json" \
-    --arg image_subs "$image_subs" \
     --arg audio_mode "$audio_mode" \
     -f "$PLAN_JQ"
 }
@@ -637,15 +621,6 @@ parse_args() {
         add_keep_langs "${1#*=}"
         shift
         ;;
-      --image-subs)
-        [[ $# -ge 2 ]] || die "--image-subs needs auto, keep, or drop"
-        image_subs=$2
-        shift 2
-        ;;
-      --image-subs=*)
-        image_subs=${1#*=}
-        shift
-        ;;
       --1080p-dir)
         [[ $# -ge 2 ]] || die "--1080p-dir needs a directory"
         dir_1080=$2
@@ -653,33 +628,6 @@ parse_args() {
         ;;
       --1080p-dir=*)
         dir_1080=${1#*=}
-        shift
-        ;;
-      --movies-root)
-        [[ $# -ge 2 ]] || die "--movies-root needs a directory"
-        movies_root=$2
-        shift 2
-        ;;
-      --movies-root=*)
-        movies_root=${1#*=}
-        shift
-        ;;
-      --vaapi-device)
-        [[ $# -ge 2 ]] || die "--vaapi-device needs a path"
-        vaapi_device=$2
-        shift 2
-        ;;
-      --vaapi-device=*)
-        vaapi_device=${1#*=}
-        shift
-        ;;
-      --qp)
-        [[ $# -ge 2 ]] || die "--qp needs a number"
-        qp=$2
-        shift 2
-        ;;
-      --qp=*)
-        qp=${1#*=}
         shift
         ;;
       --)
@@ -708,18 +656,7 @@ parse_args() {
   [[ ${#positional[@]} -ge 2 ]] || die "at least one input file or directory is required"
   inputs=("${positional[@]:1}")
 
-  case $image_subs in
-    auto | keep | drop) ;;
-    *) die "--image-subs must be auto, keep, or drop" ;;
-  esac
-  if [[ -n $qp ]]; then
-    if [[ ! $qp =~ ^[0-9]+$ ]] || ((qp < 0 || qp > 51)); then
-      die "--qp must be an integer from 0 to 51"
-    fi
-  fi
   [[ -n $dir_1080 ]] || die "--1080p-dir must not be empty"
-  [[ -n $movies_root ]] || die "--movies-root must not be empty"
-  [[ -n $vaapi_device ]] || die "--vaapi-device must not be empty"
 }
 
 main() {

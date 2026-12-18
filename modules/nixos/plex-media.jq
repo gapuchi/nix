@@ -167,7 +167,6 @@ def tag_lang($language):
   if $language == "" then "und" else $language end;
 
 ($keep // []) as $keep_in
-| ($image_subs // "auto") as $image_subs
 | ($audio_mode // "library") as $audio_mode
 | (
     ["eng"]
@@ -418,9 +417,7 @@ def tag_lang($language):
               else
                 ([$group[] | select(.kind == "text")]) as $texts
                 | ([$group[] | select(.kind == "image")]) as $images
-                | if $image_subs == "drop" then $texts[]
-                  elif $image_subs == "keep" then $group[]
-                  elif ($texts | length) > 0 then $texts[]
+                | if ($texts | length) > 0 then $texts[]
                   else $images[]
                   end
               end
@@ -478,7 +475,6 @@ def tag_lang($language):
                 codec,
                 reason: (
                   if (.language != "eng" and .language != "") then "other language"
-                  elif .kind == "image" and $image_subs == "drop" then "image subtitles dropped"
                   elif .kind == "image" then "image subtitles dropped in favor of text"
                   else "duplicate"
                   end
@@ -492,11 +488,7 @@ def tag_lang($language):
           (
             if ([$final_subs[] | select(.kind == "image")] | length) > 0
               and ([$final_subs[] | select(.kind == "text")] | length) == 0
-            then "keeping image subtitles because no text subtitles are present; Plex burns image subtitles in. Pass --image-subs drop to remove them."
-            elif $image_subs == "drop"
-              and ([$sub_lang[] | select(.kind == "image")] | length) > 0
-              and ([$final_subs[] | select(.kind == "text")] | length) == 0
-            then "dropped image subtitles and no text subtitles remain"
+            then "keeping image subtitles because no text subtitles are present; Plex burns image subtitles in"
             else empty
             end
           )
