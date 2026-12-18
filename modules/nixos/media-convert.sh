@@ -5,6 +5,7 @@ set -o pipefail
 
 dry_run=0
 force=0
+gpu=0
 keep_langs=()
 keep_json='[]'
 dir_1080=
@@ -26,6 +27,7 @@ JOB_QP=
 JOB_DOWNSCALE=0
 JOB_AUDIO_MODE=
 JOB_REPLACE=0
+JOB_ENCODER=
 
 log() {
   printf '%s\n' "$*" >&2
@@ -40,14 +42,14 @@ usage() {
   cat <<'EOF'
 Usage: media-convert [options] <4k|1080p|tv> <path>...
 
-Standardize movies and episodes with ffmpeg. Video encodes use VAAPI
-(hevc_vaapi, HEVC Main 10). ffmpeg chooses the render node.
+Standardize movies and episodes with ffmpeg. Video encodes are HEVC Main 10.
+Pass --gpu to encode with VAAPI. Otherwise encodes use libx265.
 
 Modes:
   4k      Remux the original to MKV without re-encoding video. Keep the primary
           surround track, ensure English AAC stereo at 192k, and clean languages
-          and subtitles. Also write a separate 1080p HEVC Main 10 copy (QP 20,
-          VAAPI scale to 1080p, English AAC stereo) in --1080p-dir. 2160p, 4K,
+          and subtitles. Also write a separate 1080p HEVC Main 10 copy (quality
+          20, scaled to 1080p, English AAC stereo) in --1080p-dir. 2160p, 4K,
           and UHD in the filename become 1080p; otherwise " - 1080p" is appended.
   1080p   HEVC Main 10 in MKV (QP 20) with English AAC stereo at 192k, keeping
           primary surround when the file has it. If the video is already HEVC
@@ -76,6 +78,8 @@ Options:
                              comma-separated). en/eng and ja/jpn are accepted
       --1080p-dir DIR        Directory where 4k mode writes 1080p copies.
                              Required for 4k. There is no default.
+      --gpu                  Encode video with VAAPI. Without this flag, encodes
+                             use libx265.
   -h, --help                 Show this help
 
 Examples:
@@ -223,24 +227,33 @@ build_cmd() {
 
   if [[ $JOB_ACTION == encode ]]; then
     local vf
-    if [[ $decode_mode == hw ]]; then
+    if [[ $decode_mode == cpu ]]; then
       if [[ $JOB_DOWNSCALE -eq 1 ]]; then
-        vf='scale_vaapi=w=1920:h=1080:force_original_aspect_ratio=decrease:force_divisible_by=2:format=p010'
+        vf='scale=w=1920:h=1080:force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p10le'
       else
-        vf='scale_vaapi=format=p010'
+        vf='format=yuv420p10le'
       fi
-    elif [[ $JOB_DOWNSCALE -eq 1 ]]; then
-      vf='format=p010le,hwupload,scale_vaapi=w=1920:h=1080:force_original_aspect_ratio=decrease:force_divisible_by=2:format=p010'
+      FF_CMD+=(-vf "$vf" -c:v libx265 -crf:v "$JOB_QP")
     else
-      vf='format=p010le,hwupload,scale_vaapi=format=p010'
+      if [[ $decode_mode == hw ]]; then
+        if [[ $JOB_DOWNSCALE -eq 1 ]]; then
+          vf='scale_vaapi=w=1920:h=1080:force_original_aspect_ratio=decrease:force_divisible_by=2:format=p010'
+        else
+          vf='scale_vaapi=format=p010'
+        fi
+      elif [[ $JOB_DOWNSCALE -eq 1 ]]; then
+        vf='format=p010le,hwupload,scale_vaapi=w=1920:h=1080:force_original_aspect_ratio=decrease:force_divisible_by=2:format=p010'
+      else
+        vf='format=p010le,hwupload,scale_vaapi=format=p010'
+      fi
+      FF_CMD+=(
+        -vf "$vf"
+        -c:v hevc_vaapi
+        -profile:v main10
+        -rc_mode:v CQP
+        -qp:v "$JOB_QP"
+      )
     fi
-    FF_CMD+=(
-      -vf "$vf"
-      -c:v hevc_vaapi
-      -profile:v main10
-      -rc_mode:v CQP
-      -qp:v "$JOB_QP"
-    )
     add_color -color_primaries "$(jq -r '.video.color_primaries // empty' <<<"$PLAN")"
     add_color -color_trc "$(jq -r '.video.color_transfer // empty' <<<"$PLAN")"
     add_color -colorspace "$(jq -r '.video.color_space // empty' <<<"$PLAN")"
@@ -289,12 +302,14 @@ log_plan() {
     printf '   dest: %s\n' "$JOB_DEST"
     jq -r \
       --arg action "$JOB_ACTION" \
+      --arg encoder "$JOB_ENCODER" \
       --arg qp "$JOB_QP" \
       --arg downscale "$JOB_DOWNSCALE" \
       '
         "   video: " + $action
           + (if $action == "encode" then
-              " hevc_vaapi main10 qp " + $qp
+              " " + $encoder + " main10 "
+              + (if $encoder == "libx265" then "crf " else "qp " end) + $qp
               + (if $downscale == "1" then " downscale 1080p" else " keep resolution" end)
             else
               " " + (.video.codec // "?")
@@ -426,19 +441,26 @@ run_job() {
     fi
   fi
 
+  decode_mode=copy
+  JOB_ENCODER=
+  if [[ $JOB_ACTION == encode ]]; then
+    if [[ $gpu -eq 1 ]]; then
+      JOB_ENCODER=hevc_vaapi
+      case $codec in
+        h264 | hevc | h265 | av1) decode_mode=hw ;;
+        *) decode_mode=sw ;;
+      esac
+    else
+      JOB_ENCODER=libx265
+      decode_mode=cpu
+    fi
+  fi
+
   log_plan
 
   if [[ -e $JOB_DEST && ! $JOB_DEST -ef $JOB_INPUT && $force -eq 0 ]]; then
     log "skip: ${JOB_DEST} exists (pass --force to overwrite)"
     return 10
-  fi
-
-  decode_mode=copy
-  if [[ $JOB_ACTION == encode ]]; then
-    case $codec in
-      h264 | hevc | h265 | av1) decode_mode=hw ;;
-      *) decode_mode=sw ;;
-    esac
   fi
 
   if [[ $dry_run -eq 1 ]]; then
@@ -581,6 +603,10 @@ parse_args() {
         ;;
       -f | --force)
         force=1
+        shift
+        ;;
+      --gpu)
+        gpu=1
         shift
         ;;
       --keep-lang)
