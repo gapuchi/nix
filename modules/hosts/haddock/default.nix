@@ -12,7 +12,7 @@ in
       nixosMods.gapuchiLinuxDesktop
       nixosMods.tailscale
       nixosMods.tdarrNode
-      nixosMods.plexMedia
+      nixosMods.mediaConvert
       {
         my.nixos = {
           hostName = "haddock";
