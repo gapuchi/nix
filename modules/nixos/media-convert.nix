@@ -1,14 +1,12 @@
 { lib, ... }:
 let
-  # nixpkgs' default ffmpeg (the "small" build) enables VAAPI on Linux,
-  # including hevc_vaapi. This does not use Jellyfin's ffmpeg fork.
-  plexMedia =
+  mediaConvert =
     pkgs:
     let
-      plan = pkgs.writeText "plex-media-plan.jq" (builtins.readFile ./plex-media.jq);
+      plan = pkgs.writeText "media-convert-plan.jq" (builtins.readFile ./media-convert.jq);
     in
     pkgs.writeShellApplication {
-      name = "plex-media";
+      name = "media-convert";
       runtimeInputs = [
         pkgs.ffmpeg
         pkgs.jq
@@ -16,14 +14,11 @@ let
         pkgs.gnused
         pkgs.findutils
       ];
-      meta = {
-        description = "Standardize and convert Plex media with AMD VAAPI";
-        mainProgram = "plex-media";
-      };
+      meta.mainProgram = "media-convert";
       text = ''
         PLAN_JQ=${lib.escapeShellArg "${plan}"}
       ''
-      + builtins.readFile ./plex-media.sh;
+      + builtins.readFile ./media-convert.sh;
     };
 in
 {
@@ -31,14 +26,14 @@ in
     { pkgs, ... }:
     {
       packages = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-        plex-media = plexMedia pkgs;
+        media-convert = mediaConvert pkgs;
       };
       checks = lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-        plex-media = plexMedia pkgs;
+        media-convert = mediaConvert pkgs;
       };
     };
 
-  flake.modules.nixos.plexMedia =
+  flake.modules.nixos.mediaConvert =
     { config, pkgs, ... }:
     {
       hardware.graphics.enable = true;
@@ -53,7 +48,7 @@ in
 
       environment.systemPackages = [
         pkgs.ffmpeg
-        (plexMedia pkgs)
+        (mediaConvert pkgs)
       ];
     };
 }

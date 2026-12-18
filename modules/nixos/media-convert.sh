@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Standardize Plex media and, when a mode asks for it, encode HEVC Main 10
-# with hevc_vaapi. ffmpeg chooses the VAAPI render node.
-# Needs ffmpeg, ffprobe, and jq on PATH. The Nix package pins those.
-
 set -o errexit
 set -o nounset
 set -o pipefail
@@ -42,9 +38,9 @@ die() {
 
 usage() {
   cat <<'EOF'
-Usage: plex-media [options] <4k|1080p|tv> <path>...
+Usage: media-convert [options] <4k|1080p|tv> <path>...
 
-Standardize Plex movies and episodes with ffmpeg. Video encodes use VAAPI
+Standardize movies and episodes with ffmpeg. Video encodes use VAAPI
 (hevc_vaapi, HEVC Main 10). ffmpeg chooses the render node.
 
 Modes:
@@ -66,7 +62,7 @@ when the file has audio.
 
 Subtitles keep English and English forced. Other languages are dropped. When
 both text (SRT/ASS) and image (PGS/VobSub) subtitles exist for the same role,
-text is kept so Plex does not burn in image subtitles.
+text is kept over image subtitles.
 
 Paths may be files or directories. Directories are searched recursively.
 A temp file is written beside the destination and replaces it only after
@@ -83,14 +79,14 @@ Options:
   -h, --help                 Show this help
 
 Examples:
-  plex-media --1080p-dir /path/to/1080p 4k "Movies/Foo (2020) 2160p.mkv"
-  plex-media --keep-lang jpn --dry-run 1080p episode.mkv
+  media-convert --1080p-dir /path/to/1080p 4k "Movies/Foo (2020) 2160p.mkv"
+  media-convert --keep-lang jpn --dry-run 1080p episode.mkv
 EOF
 }
 
 resolve_plan_jq() {
   if [[ -z ${PLAN_JQ:-} ]]; then
-    PLAN_JQ="$(dirname "${BASH_SOURCE[0]}")/plex-media.jq"
+    PLAN_JQ="$(dirname "${BASH_SOURCE[0]}")/media-convert.jq"
   fi
   [[ -f $PLAN_JQ ]] || die "missing stream plan: ${PLAN_JQ}"
 }
@@ -375,7 +371,7 @@ attempt() {
   build_cmd "$decode_mode"
   dest_dir=$(dirname -- "$JOB_DEST")
   mkdir -p -- "$dest_dir"
-  tmp_file=$(mktemp --tmpdir="$dest_dir" ".$(basename -- "$JOB_DEST").XXXXXX.plex-media-tmp")
+  tmp_file=$(mktemp --tmpdir="$dest_dir" ".$(basename -- "$JOB_DEST").XXXXXX.media-convert-tmp")
   log "writing ${JOB_DEST}"
   if ! "${FF_CMD[@]}" -y "$tmp_file"; then
     cleanup_tmp
@@ -391,8 +387,6 @@ attempt() {
     return 1
   fi
   tmp_file=
-  chgrp --reference="$dest_dir" -- "$JOB_DEST" 2>/dev/null || true
-  chmod g+rw -- "$JOB_DEST" || true
   if [[ $JOB_REPLACE -eq 1 && -e $JOB_INPUT && ! $JOB_INPUT -ef $JOB_DEST ]]; then
     rm -f -- "$JOB_INPUT"
   fi
@@ -445,14 +439,6 @@ run_job() {
       h264 | hevc | h265 | av1) decode_mode=hw ;;
       *) decode_mode=sw ;;
     esac
-    if ! compgen -G '/dev/dri/renderD*' >/dev/null; then
-      if [[ $dry_run -eq 1 ]]; then
-        log "warn: no VAAPI render node in /dev/dri"
-      else
-        log "error: no VAAPI render node in /dev/dri"
-        return 1
-      fi
-    fi
   fi
 
   if [[ $dry_run -eq 1 ]]; then
@@ -549,7 +535,7 @@ gather() {
     fi
     while IFS= read -r -d '' f; do
       base=$(basename -- "$f")
-      [[ $base == *.plex-media-tmp ]] && continue
+      [[ $base == *.media-convert-tmp ]] && continue
       is_media "$f" || continue
       rp=$(realpath -m -- "$f")
       if [[ -n $outroot ]]; then
@@ -657,7 +643,6 @@ main() {
   else
     keep_json=$(printf '%s\n' "${keep_langs[@]}" | jq -Rsc 'split("\n") | map(select(length > 0))')
   fi
-  umask 0002
   trap cleanup_tmp EXIT
 
   for path in "${inputs[@]}"; do

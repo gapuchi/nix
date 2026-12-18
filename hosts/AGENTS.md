@@ -23,7 +23,7 @@ Snowy (`inputs.nix-private.devices.snowy`) is the NFS library, mounted here and 
 
 ### `haddock` (Linux desktop)
 
-NixOS workstation with GNOME via `gapuchiLinuxDesktop` (Home Manager `gapuchiTerminal` + `gapuchiDesktop`), plus `tailscale`, `tdarrNode`, and `plexMedia`. `plex-media` and `ffmpeg` are installed here so library cleanup and 1080p encodes run on the Radeon RX 9070 XT. ffmpeg selects the VAAPI render node. Plex and Jellyfin on calculus keep using that machine's Intel GPU. Snowy is mounted at the same path as on calculus, so the worker is a mapped node. The mount is `nofail` (the desktop still boots when Snowy is down) and uses Snowy's LAN address, so the worker only sees the library on the home network, and only while the PC is on.
+NixOS workstation with GNOME via `gapuchiLinuxDesktop` (Home Manager `gapuchiTerminal` + `gapuchiDesktop`), plus `tailscale`, `tdarrNode`, and `mediaConvert`. Snowy is mounted at the same path as on calculus, so the worker is a mapped node. The mount is `nofail` (the desktop still boots when Snowy is down) and uses Snowy's LAN address, so the worker only sees the library on the home network, and only while the PC is on.
 
 ### `tintin` (macOS)
 

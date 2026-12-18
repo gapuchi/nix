@@ -488,7 +488,7 @@ def tag_lang($language):
           (
             if ([$final_subs[] | select(.kind == "image")] | length) > 0
               and ([$final_subs[] | select(.kind == "text")] | length) == 0
-            then "keeping image subtitles because no text subtitles are present; Plex burns image subtitles in"
+            then "keeping image subtitles because no text subtitles are present"
             else empty
             end
           )
@@ -500,8 +500,6 @@ def tag_lang($language):
           codec: $video.codec_name,
           width: $video.width,
           height: $video.height,
-          pix_fmt: ($video.pix_fmt // ""),
-          profile: ($video.profile // ""),
           color_primaries: ($video.color_primaries // ""),
           color_transfer: ($video.color_transfer // ""),
           color_space: ($video.color_space // "")
