@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Standardize Plex media and, when a mode asks for it, encode HEVC Main 10
-# with AMD VAAPI (hevc_vaapi on /dev/dri/renderD128).
+# with hevc_vaapi. ffmpeg chooses the VAAPI render node.
 # Needs ffmpeg, ffprobe, and jq on PATH. The Nix package pins those.
 
 set -o errexit
@@ -11,9 +11,7 @@ dry_run=0
 force=0
 keep_langs=()
 keep_json='[]'
-dir_1080=/mnt/snowy/media/Movies-1080p
-movies_root=/mnt/snowy/media/Movies
-vaapi_device=/dev/dri/renderD128
+dir_1080=
 mode=
 positional=()
 inputs=()
@@ -46,15 +44,15 @@ usage() {
   cat <<'EOF'
 Usage: plex-media [options] <4k|1080p|tv> <path>...
 
-Standardize Plex movies and episodes with ffmpeg. Video encodes use AMD VAAPI
-(hevc_vaapi, HEVC Main 10) on /dev/dri/renderD128.
+Standardize Plex movies and episodes with ffmpeg. Video encodes use VAAPI
+(hevc_vaapi, HEVC Main 10). ffmpeg chooses the render node.
 
 Modes:
   4k      Remux the original to MKV without re-encoding video. Keep the primary
           surround track, ensure English AAC stereo at 192k, and clean languages
           and subtitles. Also write a separate 1080p HEVC Main 10 copy (QP 20,
-          VAAPI scale to 1080p, English AAC stereo). Subfolders under
-          /mnt/snowy/media/Movies are preserved under --1080p-dir.
+          VAAPI scale to 1080p, English AAC stereo) in --1080p-dir. 2160p, 4K,
+          and UHD in the filename become 1080p; otherwise " - 1080p" is appended.
   1080p   HEVC Main 10 in MKV (QP 20) with English AAC stereo at 192k, keeping
           primary surround when the file has it. If the video is already HEVC
           and --force is not set, video is copied and only audio and subtitles
@@ -80,13 +78,12 @@ Options:
                              overwrite an existing 1080p copy or sibling MKV
       --keep-lang LANG       Extra audio language to keep (repeatable, or
                              comma-separated). en/eng and ja/jpn are accepted
-      --1080p-dir DIR        Where 4k mode writes 1080p copies
-                             (default /mnt/snowy/media/Movies-1080p)
+      --1080p-dir DIR        Directory where 4k mode writes 1080p copies.
+                             Required for 4k. There is no default.
   -h, --help                 Show this help
 
 Examples:
-  plex-media 4k "/mnt/snowy/media/Movies/Foo (2020)/Foo (2020) 2160p.mkv"
-  plex-media --1080p-dir /mnt/snowy/media/Movies-1080p --dry-run 4k movie.mkv
+  plex-media --1080p-dir /path/to/1080p 4k "Movies/Foo (2020) 2160p.mkv"
   plex-media --keep-lang jpn --dry-run 1080p episode.mkv
 EOF
 }
@@ -137,28 +134,13 @@ in_place_dest() {
 }
 
 derivative_dest() {
-  local input root dest_root parent rel stem newstem
+  local input dest_root stem newstem
   input=$(realpath -m -- "$1")
-  root=$(realpath -m -- "$movies_root")
   dest_root=$(realpath -m -- "$dir_1080")
-  parent=$(dirname -- "$input")
   stem=$(basename -- "$input")
   stem=${stem%.*}
   newstem=$(resolution_name "$stem")
-  case $parent in
-    "$root" | "$root"/*)
-      rel=${parent#"$root"}
-      rel=${rel#/}
-      if [[ -n $rel ]]; then
-        printf '%s/%s/%s.mkv' "$dest_root" "$rel" "$newstem"
-      else
-        printf '%s/%s.mkv' "$dest_root" "$newstem"
-      fi
-      ;;
-    *)
-      printf '%s/%s.mkv' "$dest_root" "$newstem"
-      ;;
-  esac
+  printf '%s/%s.mkv' "$dest_root" "$newstem"
 }
 
 is_media() {
@@ -213,13 +195,12 @@ build_cmd() {
   if [[ $decode_mode == hw ]]; then
     FF_CMD+=(
       -hwaccel vaapi
-      -hwaccel_device "$vaapi_device"
       -hwaccel_output_format vaapi
       -extra_hw_frames 24
     )
   elif [[ $decode_mode == sw ]]; then
     FF_CMD+=(
-      -init_hw_device "vaapi=va:${vaapi_device}"
+      -init_hw_device vaapi=va
       -filter_hw_device va
     )
   fi
@@ -464,11 +445,11 @@ run_job() {
       h264 | hevc | h265 | av1) decode_mode=hw ;;
       *) decode_mode=sw ;;
     esac
-    if [[ ! -e $vaapi_device ]]; then
+    if ! compgen -G '/dev/dri/renderD*' >/dev/null; then
       if [[ $dry_run -eq 1 ]]; then
-        log "warn: VAAPI device ${vaapi_device} is not present"
+        log "warn: no VAAPI render node in /dev/dri"
       else
-        log "error: VAAPI device ${vaapi_device} is not present"
+        log "error: no VAAPI render node in /dev/dri"
         return 1
       fi
     fi
@@ -562,16 +543,20 @@ gather() {
     return 1
   fi
   if [[ -d $path ]]; then
-    local outroot f rp base
-    outroot=$(realpath -m -- "$dir_1080")
+    local outroot="" f rp base
+    if [[ -n $dir_1080 ]]; then
+      outroot=$(realpath -m -- "$dir_1080")
+    fi
     while IFS= read -r -d '' f; do
       base=$(basename -- "$f")
       [[ $base == *.plex-media-tmp ]] && continue
       is_media "$f" || continue
       rp=$(realpath -m -- "$f")
-      case $rp in
-        "$outroot" | "$outroot"/*) continue ;;
-      esac
+      if [[ -n $outroot ]]; then
+        case $rp in
+          "$outroot" | "$outroot"/*) continue ;;
+        esac
+      fi
       MEDIA+=("$rp")
     done < <(find "$path" -type f -print0)
   else
@@ -656,7 +641,11 @@ parse_args() {
   [[ ${#positional[@]} -ge 2 ]] || die "at least one input file or directory is required"
   inputs=("${positional[@]:1}")
 
-  [[ -n $dir_1080 ]] || die "--1080p-dir must not be empty"
+  if [[ $mode == 4k ]]; then
+    [[ -n $dir_1080 ]] || die "4k mode requires --1080p-dir"
+  elif [[ -n $dir_1080 ]]; then
+    die "--1080p-dir is only used by 4k mode"
+  fi
 }
 
 main() {
@@ -668,9 +657,6 @@ main() {
   else
     keep_json=$(printf '%s\n' "${keep_langs[@]}" | jq -Rsc 'split("\n") | map(select(length > 0))')
   fi
-  : "${LIBVA_DRIVER_NAME:=radeonsi}"
-  : "${LIBVA_DRIVERS_PATH:=/run/opengl-driver/lib/dri}"
-  export LIBVA_DRIVER_NAME LIBVA_DRIVERS_PATH
   umask 0002
   trap cleanup_tmp EXIT
 
