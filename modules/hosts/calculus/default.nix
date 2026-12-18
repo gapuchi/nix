@@ -19,6 +19,7 @@ in
       nixosMods.qbittorrent
       nixosMods.arr
       nixosMods.tdarr
+      nixosMods.mediaConvert
       nixosMods.pihole
       nixosMods.homeAssistant
       nixosMods.golink
