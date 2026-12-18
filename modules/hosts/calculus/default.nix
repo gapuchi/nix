@@ -18,7 +18,6 @@ in
       nixosMods.jellyfin
       nixosMods.qbittorrent
       nixosMods.arr
-      nixosMods.tdarr
       nixosMods.mediaConvert
       nixosMods.pihole
       nixosMods.homeAssistant

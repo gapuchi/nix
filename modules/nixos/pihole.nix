@@ -59,7 +59,6 @@ in
               "${site "sonarr"},${lab.calculusHostname}"
               "${site "radarr"},${lab.calculusHostname}"
               "${site "overseerr"},${lab.calculusHostname}"
-              "${site "tdarr"},${lab.calculusHostname}"
               "${site "hass"},${lab.calculusHostname}"
               "${site "gatus"},${lab.calculusHostname}"
               "${site "rummy"},${lab.calculusHostname}"

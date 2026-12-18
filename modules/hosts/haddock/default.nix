@@ -11,7 +11,6 @@ in
       ../../../hosts/haddock/hardware-configuration.nix
       nixosMods.gapuchiLinuxDesktop
       nixosMods.tailscale
-      nixosMods.tdarrNode
       nixosMods.mediaConvert
       {
         my.nixos = {

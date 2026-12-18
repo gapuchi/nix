@@ -107,13 +107,6 @@ in
                 };
               }
               {
-                "Tdarr" = {
-                  href = href "tdarr";
-                  description = "Media transcoding";
-                  icon = "tdarr.png";
-                };
-              }
-              {
                 "Home Assistant" = {
                   href = href "hass";
                   description = "Home automation";
