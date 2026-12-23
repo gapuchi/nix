@@ -470,15 +470,7 @@ run_job() {
     return 0
   fi
 
-  if [[ $JOB_ACTION == encode && $decode_mode == hw ]]; then
-    if ! attempt hw; then
-      log "warn: VAAPI decode failed for ${JOB_INPUT}; retrying with software decode"
-      cleanup_tmp
-      attempt sw
-    fi
-  else
-    attempt "$decode_mode"
-  fi
+  attempt "$decode_mode"
 }
 
 process_standard() {
