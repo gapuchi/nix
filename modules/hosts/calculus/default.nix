@@ -12,6 +12,7 @@ in
       inputs.agenix.nixosModules.default
       nixosMods.gapuchiServer
       nixosMods.caddy
+      nixosMods.cloudflared
       nixosMods.homepage
       nixosMods.gatus
       nixosMods.plex

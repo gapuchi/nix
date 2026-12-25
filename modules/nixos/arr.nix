@@ -74,6 +74,7 @@ in
       };
 
       systemd.services = {
+        seerr.environment.HOST = bind;
         sonarr = media;
         radarr = media;
       };

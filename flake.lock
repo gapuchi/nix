@@ -209,11 +209,11 @@
         "nixpkgs": "nixpkgs_3"
       },
       "locked": {
-        "lastModified": 1795306661,
-        "narHash": "sha256-SNaXazXCRyGFbUbx1ZhjCwIAE8kiOJdaL4YotHXKSmM=",
+        "lastModified": 1798216066,
+        "narHash": "sha256-uP2fy4bejaXZevxpgcJRHaOU8NC5rq1+Ar2LRPxljj8=",
         "owner": "gapuchi",
         "repo": "nix-private",
-        "rev": "b92da0d37fd87a63738959cf9fe77bee431429c4",
+        "rev": "1dc742d363e642521a5f9b10d720f9517989e983",
         "type": "github"
       },
       "original": {
