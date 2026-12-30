@@ -42,6 +42,7 @@
 
         users.users.${cfg.username} = {
           isNormalUser = true;
+          uid = 1000;
           description = inputs.nix-private.identity.fullName;
           extraGroups = [
             "networkmanager"
