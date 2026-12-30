@@ -58,6 +58,13 @@ in
                 };
               }
               {
+                "Snowy" = {
+                  href = href "snowy";
+                  description = "NAS";
+                  icon = "qnap.png";
+                };
+              }
+              {
                 "Plex" = {
                   href = href "plex";
                   description = "Media library";

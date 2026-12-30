@@ -1,6 +1,7 @@
 { inputs, ... }:
 
 let
+  devices = inputs.nix-private.devices;
   lab = inputs.nix-private.lab;
   site = name: "${name}.${lab.domain}";
 in
@@ -73,6 +74,15 @@ in
           '';
           "${site "rummy"}".extraConfig = ''
             reverse_proxy localhost:3000
+            ${tls}
+          '';
+          # QTS forces HTTPS on 443 with the NAS certificate.
+          "${site "snowy"}".extraConfig = ''
+            reverse_proxy https://${devices.snowy.ip}:443 {
+              transport http {
+                tls_insecure_skip_verify
+              }
+            }
             ${tls}
           '';
         };

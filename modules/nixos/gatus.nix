@@ -3,6 +3,7 @@
   flake.modules.nixos.gatus =
     { config, ... }:
     let
+      devices = inputs.nix-private.devices;
       check =
         group: name: url: {
           inherit group name url;
@@ -38,6 +39,12 @@
           };
           endpoints = [
             (check "Services" "Pi-hole" "http://127.0.0.1:8080/api/info/version")
+            (
+              check "Services" "Snowy" "https://${devices.snowy.ip}:443"
+              // {
+                client.insecure = true;
+              }
+            )
             (check "Services" "Plex" "http://127.0.0.1:32400/web")
             (check "Services" "Jellyfin" "http://127.0.0.1:8096/health")
             (check "Services" "Prowlarr" "http://127.0.0.1:9696")

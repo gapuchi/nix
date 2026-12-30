@@ -16,4 +16,4 @@ A service on `calculus` is not reachable on the lab domain until every item belo
 
 Leave `hosts/AGENTS.md` alone. Record a calculus note only when the service breaks this loopback pattern.
 
-qBittorrent is the exception: it runs inside the Mullvad namespace, so Caddy uses `reverse_proxy 192.168.15.1:8090`.
+qBittorrent is the exception: it runs inside the Mullvad namespace, so Caddy uses `reverse_proxy 192.168.15.1:8090`. Snowy is the other exception: Caddy proxies to the NAS on the LAN.
