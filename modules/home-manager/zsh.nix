@@ -31,6 +31,15 @@
             [[ -n "$dir" ]] && cd ~/workspace/"$dir"
           }
 
+          cdf() {
+            local dir
+            local -a dirs
+            dirs=( *(N/) )
+            (( $#dirs )) || return
+            dir=$(printf '%s\n' "''${(@)dirs%/}" | fzf -1 -q "''${1:-}")
+            [[ -n "$dir" ]] && cd "$dir"
+          }
+
           cdww() {
             local base=~/.cursor/worktrees repo worktree
             repo=$(ls -d "$base"/*/ 2>/dev/null | xargs -n1 basename | fzf -1 -q "''${1:-}")
