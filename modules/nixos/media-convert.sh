@@ -69,7 +69,8 @@ text is kept over image subtitles.
 
 Paths may be files or directories. Directories are searched recursively.
 A temp file is written beside the destination and replaces it only after
-ffmpeg succeeds and the output is non-empty and readable.
+ffmpeg succeeds and the output is non-empty and readable. The installed
+file is set to mode 664 so group members can read and write it.
 An in-place MKV whose streams, languages, and dispositions already match the
 plan is skipped without remuxing. Pass --force to rewrite it anyway.
 
@@ -469,6 +470,13 @@ attempt() {
     return 1
   fi
   tmp_file=
+  if ! chmod 664 -- "$JOB_DEST"; then
+    log "error: cannot set ${JOB_DEST} to mode 664"
+    if [[ ! $JOB_INPUT -ef $JOB_DEST ]]; then
+      rm -f -- "$JOB_DEST"
+    fi
+    return 1
+  fi
   if [[ $JOB_REPLACE -eq 1 && -e $JOB_INPUT && ! $JOB_INPUT -ef $JOB_DEST ]]; then
     rm -f -- "$JOB_INPUT"
   fi
