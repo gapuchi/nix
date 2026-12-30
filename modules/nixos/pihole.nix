@@ -62,6 +62,7 @@ in
               "${site "hass"},${lab.calculusHostname}"
               "${site "gatus"},${lab.calculusHostname}"
               "${site "rummy"},${lab.calculusHostname}"
+              "${site "snowy"},${lab.calculusHostname}"
             ];
             rateLimit = {
               count = 0;
