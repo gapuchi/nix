@@ -42,7 +42,6 @@
 
         users.users.${cfg.username} = {
           isNormalUser = true;
-          # Snowy NFS stores numeric IDs; calculus already uses 1000.
           uid = 1000;
           description = inputs.nix-private.identity.fullName;
           extraGroups = [
