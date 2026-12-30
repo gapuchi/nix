@@ -5,5 +5,6 @@
       enable = true;
       openFirewall = true;
     };
+    users.users.plex.extraGroups = [ "media" ];
   };
 }
