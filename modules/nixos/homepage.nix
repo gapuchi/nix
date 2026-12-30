@@ -72,13 +72,6 @@ in
                 };
               }
               {
-                "Jellyfin" = {
-                  href = href "jellyfin";
-                  description = "Media library";
-                  icon = "jellyfin.png";
-                };
-              }
-              {
                 "qBittorrent" = {
                   href = href "qbittorrent";
                   description = "Download client";
