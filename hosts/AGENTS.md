@@ -19,11 +19,11 @@ A host file builds one output (`nixosSystem` / `darwinSystem` / `homeManagerConf
 
 Home server. `modules/hosts/calculus/default.nix` selects `gapuchiServer` and the lab modules. Those lab modules are single-host features selected only here.
 
-Snowy (`inputs.nix-private.devices.snowy`) is the NFS library, mounted here and on haddock at the same path. qBittorrent runs inside the Proton namespace (`vpnNamespaces.proton`): a dropped tunnel has no route out, and Caddy reaches the WebUI at `192.168.15.1:8090` because port mappings are PREROUTING-only. The arr apps stay on the host network and import from that download directory.
+Snowy (`inputs.nix-private.devices.snowy`) is the NFS library, mounted here and on haddock at the same path. Snowy stores numeric UIDs, so `gapuchi` must keep the same uid on every NixOS host that mounts it. qBittorrent runs inside the Proton namespace (`vpnNamespaces.proton`): a dropped tunnel has no route out, and Caddy reaches the WebUI at `192.168.15.1:8090` because port mappings are PREROUTING-only. The arr apps stay on the host network and import from that download directory.
 
 ### `haddock` (Linux desktop)
 
-NixOS workstation with GNOME via `gapuchiLinuxDesktop` (Home Manager `gapuchiTerminal` + `gapuchiDesktop`), plus `tailscale` and `mediaConvert`. Snowy is mounted at the same path as on calculus. The mount is `nofail` (the desktop still boots when Snowy is down) and uses Snowy's LAN address, so the library is only reachable on the home network.
+NixOS workstation with GNOME via `gapuchiLinuxDesktop` (Home Manager `gapuchiTerminal` + `gapuchiDesktop`), plus `tailscale` and `mediaConvert`. Snowy is mounted at the same path as on calculus. The mount is `nofail` (the desktop still boots when Snowy is down) and uses Snowy's LAN address, so the library is only reachable on the home network. `gapuchi` must keep the same uid as on calculus so Snowy files are recognized; NixOS will not rewrite an existing user's uid on rebuild.
 
 ### `tintin` (macOS)
 

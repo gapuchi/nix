@@ -385,8 +385,15 @@ attempt() {
   local dest_dir
   build_cmd "$decode_mode"
   dest_dir=$(dirname -- "$JOB_DEST")
-  mkdir -p -- "$dest_dir"
-  tmp_file=$(mktemp --tmpdir="$dest_dir" ".$(basename -- "$JOB_DEST").XXXXXX.media-convert-tmp")
+  if ! mkdir -p -- "$dest_dir"; then
+    log "error: cannot create ${dest_dir}"
+    return 1
+  fi
+  if ! tmp_file=$(mktemp --tmpdir="$dest_dir" ".$(basename -- "$JOB_DEST").XXXXXX.media-convert-tmp"); then
+    log "error: cannot create a temp file in ${dest_dir}"
+    tmp_file=
+    return 1
+  fi
   log "writing ${JOB_DEST}"
   if ! "${FF_CMD[@]}" -y "$tmp_file"; then
     cleanup_tmp
