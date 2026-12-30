@@ -72,6 +72,13 @@ in
                 };
               }
               {
+                "Tautulli" = {
+                  href = href "tautulli";
+                  description = "Plex monitoring";
+                  icon = "tautulli.png";
+                };
+              }
+              {
                 "qBittorrent" = {
                   href = href "qbittorrent";
                   description = "Download client";

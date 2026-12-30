@@ -46,6 +46,7 @@
               }
             )
             (check "Services" "Plex" "http://127.0.0.1:32400/web")
+            (check "Services" "Tautulli" "http://127.0.0.1:8181/status")
             (check "Services" "Prowlarr" "http://127.0.0.1:9696")
             (check "Services" "Sonarr" "http://127.0.0.1:8989")
             (check "Services" "Radarr" "http://127.0.0.1:7878")

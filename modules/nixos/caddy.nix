@@ -36,6 +36,10 @@ in
             reverse_proxy localhost:32400
             ${tls}
           '';
+          "${site "tautulli"}".extraConfig = ''
+            reverse_proxy 127.0.0.1:8181
+            ${tls}
+          '';
           "${site "qbittorrent"}".extraConfig = ''
             reverse_proxy 192.168.15.1:8090
             ${tls}

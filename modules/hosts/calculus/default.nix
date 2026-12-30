@@ -16,6 +16,7 @@ in
       nixosMods.homepage
       nixosMods.gatus
       nixosMods.plex
+      nixosMods.tautulli
       nixosMods.qbittorrent
       nixosMods.arr
       nixosMods.mediaConvert

@@ -35,10 +35,10 @@ Caddy on `calculus` serves hosts under `inputs.nix-private.lab.domain` with a Le
 
 A name is not reachable until every item below is in the same change. Caddy alone does not create the DNS name. Follow the existing `site` / `href` helpers that read `lab.domain`.
 
-1. Listen on `127.0.0.1` and an unused port. Check `modules/nixos/caddy.nix` and `modules/nixos/gatus.nix` before picking one.
-2. Add a `virtualHosts` entry in `modules/nixos/caddy.nix` with `reverse_proxy 127.0.0.1:<port>` and `${tls}`.
+1. Enable the service with its native NixOS options and an unused port. Check `modules/nixos/caddy.nix` and `modules/nixos/gatus.nix` before picking one.
+2. Add a `virtualHosts` entry in `modules/nixos/caddy.nix` with `reverse_proxy` to the address Caddy can reach and `${tls}`.
 3. Add a matching `cnameRecords` entry in `modules/nixos/pihole.nix`.
 4. Add a link in `modules/nixos/homepage.nix`.
-5. Add a loopback check in `modules/nixos/gatus.nix`.
+5. Add a Gatus check in `modules/nixos/gatus.nix` against the same address Caddy uses.
 
-qBittorrent is the exception: it runs inside the Proton namespace, so Caddy uses `reverse_proxy 192.168.15.1:8090`. Snowy is the other exception: Caddy proxies to the NAS on the LAN. Leave this file alone unless a service breaks that loopback pattern.
+qBittorrent is the exception: it runs inside the Proton namespace, so Caddy uses `reverse_proxy 192.168.15.1:8090`. Snowy is the other exception: Caddy proxies to the NAS on the LAN. Leave this file alone unless Caddy cannot reach the service on the host.

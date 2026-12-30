@@ -53,6 +53,7 @@ in
               "${site "home"},${lab.calculusHostname}"
               "${site "pihole"},${lab.calculusHostname}"
               "${site "plex"},${lab.calculusHostname}"
+              "${site "tautulli"},${lab.calculusHostname}"
               "${site "qbittorrent"},${lab.calculusHostname}"
               "${site "prowlarr"},${lab.calculusHostname}"
               "${site "sonarr"},${lab.calculusHostname}"
