@@ -54,7 +54,8 @@ Modes:
   1080p   HEVC Main 10 in MKV (QP 20) with English AAC stereo at 192k, keeping
           primary surround when the file has it. If the video is already HEVC
           and --force is not set, video is copied and only audio and subtitles
-          are cleaned.
+          are cleaned. If the MKV already matches that layout, the file is left
+          unchanged.
   tv      Same as 1080p with QP 23.
 
 Audio keeps English, plus languages passed to --keep-lang. If a file has no
@@ -69,11 +70,14 @@ text is kept over image subtitles.
 Paths may be files or directories. Directories are searched recursively.
 A temp file is written beside the destination and replaces it only after
 ffmpeg succeeds and the output is non-empty and readable.
+An in-place MKV whose streams, languages, and dispositions already match the
+plan is skipped without remuxing. Pass --force to rewrite it anyway.
 
 Options:
   -n, --dry-run              Print the plan and ffmpeg command; write nothing
-  -f, --force                Re-encode video even when it is already HEVC, and
-                             overwrite an existing 1080p copy or sibling MKV
+  -f, --force                Re-encode video even when it is already HEVC,
+                             rewrite a file that already matches, and overwrite
+                             an existing 1080p copy or sibling MKV
       --keep-lang LANG       Extra audio language to keep (repeatable, or
                              comma-separated). en/eng and ja/jpn are accepted
       --1080p-dir DIR        Directory where 4k mode writes 1080p copies.
@@ -327,6 +331,62 @@ log_plan() {
   } >&2
 }
 
+already_matches() {
+  [[ $force -eq 0 ]] || return 1
+  [[ $JOB_ACTION == copy ]] || return 1
+  [[ -e $JOB_DEST && $JOB_DEST -ef $JOB_INPUT ]] || return 1
+
+  jq -e --argjson plan "$PLAN" '
+    def flags($d):
+      ($d // {})
+      | to_entries
+      | map(select(.value == 1) | .key)
+      | sort;
+    def want_flags($s):
+      if $s == null or $s == "" or $s == "0" then []
+      else ($s | split("+") | sort)
+      end;
+    . as $probe
+    | def stream($i):
+        ($probe.streams[] | select(.index == $i));
+      (($probe.format.format_name // "") | test("(^|,)matroska(,|$)"))
+      and ($plan.video.index != null)
+      and (([$plan.audio[]?.action] | all(. == "copy")))
+      and (([$plan.subtitles[]?.out_codec] | all(. == "copy")))
+      and (
+        [$probe.streams[]?.index]
+        == (
+          [$plan.video.index]
+          + [$plan.audio[]?.index]
+          + [$plan.subtitles[]?.index]
+          + [$plan.attachments[]?]
+        )
+      )
+      and (
+        [$plan.audio[]?]
+        | all(
+            . as $a
+            | stream($a.index) as $s
+            | ($s.codec_type == "audio")
+              and (($s.tags.language // "") == $a.language)
+              and (flags($s.disposition) == want_flags($a.disposition))
+              and ($a.title == null or (($s.tags.title // "") == $a.title))
+          )
+      )
+      and (
+        [$plan.subtitles[]?]
+        | all(
+            . as $a
+            | stream($a.index) as $s
+            | ($s.codec_type == "subtitle")
+              and (($s.tags.language // "") == $a.language)
+              and (flags($s.disposition) == want_flags($a.disposition))
+              and ($a.title == null or (($s.tags.title // "") == $a.title))
+          )
+      )
+  ' <<<"$PROBE" >/dev/null
+}
+
 validate_output() {
   local file=$1
   local out_json in_dur out_dur
@@ -470,6 +530,11 @@ run_job() {
     return 10
   fi
 
+  if already_matches; then
+    log "skip: ${JOB_DEST} already matches"
+    return 10
+  fi
+
   if [[ $dry_run -eq 1 ]]; then
     build_cmd "$decode_mode"
     print_cmd "${FF_CMD[@]}" "$JOB_DEST"
@@ -488,7 +553,7 @@ process_standard() {
 }
 
 process_4k() {
-  local input=$1 cleaned wh width height deriv src q status
+  local input=$1 cleaned wh width height deriv src q status remux_status=0
   wh=$(video_geometry "$input") || {
     log "error: could not read video size: ${input}"
     return 1
@@ -499,10 +564,16 @@ process_4k() {
   if run_job "$input" "$cleaned" copy "" 0 library 1; then
     :
   else
-    return $?
+    remux_status=$?
+    if [[ $remux_status -ne 10 ]]; then
+      return "$remux_status"
+    fi
   fi
   if ((width <= 1920 && height <= 1080)); then
     log "skip 1080p copy: ${input} is ${width}x${height}"
+    if [[ $remux_status -eq 10 ]]; then
+      return 10
+    fi
     return 0
   fi
   deriv=$(derivative_dest "$input")
@@ -517,6 +588,9 @@ process_4k() {
   else
     status=$?
     if [[ $status -eq 10 ]]; then
+      if [[ $remux_status -eq 10 ]]; then
+        return 10
+      fi
       return 0
     fi
     return "$status"
