@@ -1,0 +1,45 @@
+# Prowlarr + Sonarr + Radarr (Windows Docker Desktop)
+#
+#   copy .env.example .env
+#   docker compose up -d
+
+name: arr
+
+services:
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:latest
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/New_York
+    volumes:
+      - ./config/prowlarr:/config
+    ports:
+      - "9696:9696"
+    restart: unless-stopped
+
+  sonarr:
+    image: lscr.io/linuxserver/sonarr:latest
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/New_York
+    volumes:
+      - ./config/sonarr:/config
+      - ${MEDIA_ROOT}:/data
+    ports:
+      - "8989:8989"
+    restart: unless-stopped
+
+  radarr:
+    image: lscr.io/linuxserver/radarr:latest
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/New_York
+    volumes:
+      - ./config/radarr:/config
+      - ${MEDIA_ROOT}:/data
+    ports:
+      - "7878:7878"
+    restart: unless-stopped
