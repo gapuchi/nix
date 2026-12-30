@@ -8,7 +8,6 @@ force=0
 gpu=0
 keep_langs=()
 keep_json='[]'
-dir_1080=
 mode=
 positional=()
 inputs=()
@@ -48,9 +47,10 @@ Pass --gpu to encode with VAAPI. Otherwise encodes use libx265.
 Modes:
   4k      Remux the original to MKV without re-encoding video. Keep the primary
           surround track, ensure English AAC stereo at 192k, and clean languages
-          and subtitles. Also write a separate 1080p HEVC Main 10 copy (quality
-          20, scaled to 1080p, English AAC stereo) in --1080p-dir. 2160p, 4K,
+          and subtitles. Also write a 1080p HEVC Main 10 copy (quality 20,
+          scaled to 1080p, English AAC stereo) in the same folder. 2160p, 4K,
           and UHD in the filename become 1080p; otherwise " - 1080p" is appended.
+          Files that are already 1080p or smaller are skipped.
   1080p   HEVC Main 10 in MKV (QP 20) with English AAC stereo at 192k, keeping
           primary surround when the file has it. If the video is already HEVC
           and --force is not set, video is copied and only audio and subtitles
@@ -80,14 +80,12 @@ Options:
                              an existing 1080p copy or sibling MKV
       --keep-lang LANG       Extra audio language to keep (repeatable, or
                              comma-separated). en/eng and ja/jpn are accepted
-      --1080p-dir DIR        Directory where 4k mode writes 1080p copies.
-                             Required for 4k. There is no default.
       --gpu                  Encode video with VAAPI. Without this flag, encodes
                              use libx265.
   -h, --help                 Show this help
 
 Examples:
-  media-convert --1080p-dir /path/to/1080p 4k "Movies/Foo (2020) 2160p.mkv"
+  media-convert 4k "Movies/Foo (2020)/Foo (2020) 2160p.mkv"
   media-convert --keep-lang jpn --dry-run 1080p episode.mkv
 EOF
 }
@@ -138,13 +136,18 @@ in_place_dest() {
 }
 
 derivative_dest() {
-  local input dest_root stem newstem
+  local input dir stem newstem dest cleaned
   input=$(realpath -m -- "$1")
-  dest_root=$(realpath -m -- "$dir_1080")
+  dir=$(dirname -- "$input")
   stem=$(basename -- "$input")
   stem=${stem%.*}
   newstem=$(resolution_name "$stem")
-  printf '%s/%s.mkv' "$dest_root" "$newstem"
+  dest="${dir}/${newstem}.mkv"
+  cleaned=$(in_place_dest "$input")
+  if [[ $(realpath -m -- "$dest") == "$cleaned" ]]; then
+    dest="${dir}/${stem} - 1080p.mkv"
+  fi
+  printf '%s' "$dest"
 }
 
 is_media() {
@@ -560,6 +563,10 @@ process_4k() {
   }
   width=${wh%x*}
   height=${wh#*x}
+  if ((width <= 1920 && height <= 1080)); then
+    log "skip: ${input} is ${width}x${height}"
+    return 10
+  fi
   cleaned=$(in_place_dest "$input")
   if run_job "$input" "$cleaned" copy "" 0 library 1; then
     :
@@ -568,13 +575,6 @@ process_4k() {
     if [[ $remux_status -ne 10 ]]; then
       return "$remux_status"
     fi
-  fi
-  if ((width <= 1920 && height <= 1080)); then
-    log "skip 1080p copy: ${input} is ${width}x${height}"
-    if [[ $remux_status -eq 10 ]]; then
-      return 10
-    fi
-    return 0
   fi
   deriv=$(derivative_dest "$input")
   q=$(qp_for_mode 4k)
@@ -624,21 +624,12 @@ gather() {
     return 1
   fi
   if [[ -d $path ]]; then
-    local outroot="" f rp base
-    if [[ -n $dir_1080 ]]; then
-      outroot=$(realpath -m -- "$dir_1080")
-    fi
+    local f base
     while IFS= read -r -d '' f; do
       base=$(basename -- "$f")
       [[ $base == *.media-convert-tmp ]] && continue
       is_media "$f" || continue
-      rp=$(realpath -m -- "$f")
-      if [[ -n $outroot ]]; then
-        case $rp in
-          "$outroot" | "$outroot"/*) continue ;;
-        esac
-      fi
-      MEDIA+=("$rp")
+      MEDIA+=("$(realpath -m -- "$f")")
     done < <(find "$path" -type f -print0)
   else
     MEDIA+=("$(realpath -m -- "$path")")
@@ -691,15 +682,6 @@ parse_args() {
         add_keep_langs "${1#*=}"
         shift
         ;;
-      --1080p-dir)
-        [[ $# -ge 2 ]] || die "--1080p-dir needs a directory"
-        dir_1080=$2
-        shift 2
-        ;;
-      --1080p-dir=*)
-        dir_1080=${1#*=}
-        shift
-        ;;
       --)
         shift
         while [[ $# -gt 0 ]]; do
@@ -725,12 +707,6 @@ parse_args() {
   esac
   [[ ${#positional[@]} -ge 2 ]] || die "at least one input file or directory is required"
   inputs=("${positional[@]:1}")
-
-  if [[ $mode == 4k ]]; then
-    [[ -n $dir_1080 ]] || die "4k mode requires --1080p-dir"
-  elif [[ -n $dir_1080 ]]; then
-    die "--1080p-dir is only used by 4k mode"
-  fi
 }
 
 main() {
