@@ -52,7 +52,7 @@ in
             reverse_proxy 127.0.0.1:7878
             ${tls}
           '';
-          "${site "overseerr"}".extraConfig = ''
+          "${site "seerr"}".extraConfig = ''
             reverse_proxy 127.0.0.1:5055
             ${tls}
           '';

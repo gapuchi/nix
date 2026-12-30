@@ -100,10 +100,10 @@ in
                 };
               }
               {
-                "Overseerr" = {
-                  href = href "overseerr";
+                "Seerr" = {
+                  href = href "seerr";
                   description = "Media requests";
-                  icon = "overseerr.png";
+                  icon = "seerr.png";
                 };
               }
               {
